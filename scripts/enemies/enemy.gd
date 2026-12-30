@@ -39,6 +39,11 @@ func _behave(_dt: float) -> void:
 	pass
 
 
+## 플레이어가 처치한 순간. 화면 밖으로 나간 경우에는 불리지 않는다.
+func on_killed() -> void:
+	pass
+
+
 func make_body(tex: Texture2D, shadow_offset := Vector2(20, 42)) -> void:
 	shadow = Pixel.sprite(tex, true)
 	shadow.position = shadow_offset

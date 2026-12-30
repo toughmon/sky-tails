@@ -20,6 +20,7 @@ const BOMB_DAMAGE := 260.0
 @onready var items: Items = $View/World/Items
 @onready var enemy_layer: Node2D = $View/World/Enemies
 @onready var shots: PlayerShots = $View/World/Shots
+@onready var hazards: Hazards = $View/World/Hazards
 @onready var player: Player = $View/World/Player
 @onready var bullets: EnemyBullets = $View/World/Bullets
 @onready var fx: Fx = $View/World/Fx
@@ -35,7 +36,7 @@ var bounds := Rect2(0, 0, 720, 1280)
 var state := State.PLAYING
 var paused := false
 var auto_run := true             # 테스트에서 끄고 step() 을 직접 부른다
-var boss: Enemy
+var boss: Boss
 var ultimate: Ultimate
 
 var _shake := 0.0
@@ -144,7 +145,9 @@ func _simulate(dt: float) -> void:
 	for e: Enemy in foes.duplicate():
 		if not e.dead:
 			e.tick(dt)
+	bullets.aim = player.position
 	bullets.tick(dt, bounds)
+	hazards.tick(dt)
 	shots.tick(dt, bounds)
 	items.tick(dt, bounds, player.position, player.alive)
 	ultimate.tick(dt)
@@ -179,6 +182,8 @@ func _collide() -> void:
 			if not e.dead and e.touches(player.position, Player.CORE_RADIUS):
 				hit_player()
 				break
+	if player.can_be_hit() and hazards.hits(player.position, Player.CORE_RADIUS):
+		hit_player()
 
 
 # --- 규칙 -----------------------------------------------------------------
@@ -253,7 +258,16 @@ func spawn(cfg: Dictionary) -> Enemy:
 		"phoenix": e = Phoenix.new()
 		"rune_orb": e = RuneOrb.new()
 		"beetle": e = Beetle.new()
+		"goblin": e = Goblin.new()
+		"ice_spirit": e = IceSpirit.new()
+		"balloon": e = Balloon.new()
 		"airship": e = Airship.new()
+		"gargoyle_king": e = GargoyleKing.new()
+		"storm_harpy": e = StormHarpy.new()
+		"lava_beetle": e = LavaBeetle.new()
+		"rune_golem": e = RuneGolem.new()
+		"fire_dragon": e = FireDragon.new()
+		"clock_golem": e = ClockGolem.new()
 		"sky_whale": e = SkyWhale.new()
 		_:
 			push_error("알 수 없는 적: %s" % cfg.kind)
@@ -272,8 +286,10 @@ func on_enemy_killed(e: Enemy) -> void:
 	fx.explode(e.position, e.boom_size)
 	if e.drop != "":
 		items.drop(e.drop, e.position)
-	if e.is_boss:
-		boss = null
+	e.on_killed()
+	if e is Boss:
+		if boss == e:
+			boss = null
 		_boss_down(e)
 	else:
 		Sfx.play("boom", 0.12)
@@ -281,19 +297,24 @@ func on_enemy_killed(e: Enemy) -> void:
 			items.drop("star", e.position + Vector2(rng.randf_range(-30, 30), rng.randf_range(-20, 20)))
 
 
-func _boss_down(e: Enemy) -> void:
+func _boss_down(e: Boss) -> void:
 	Sfx.play("bigboom")
 	shake(20.0)
 	slow_motion(0.35, 0.8)
 	hud.flash(Color(1.0, 0.95, 0.8, 0.55))
-	bullets_to_stars(bullets.take_all())
+	_silence()
 	for i in 7:
 		fx.explode(e.position + Vector2(rng.randf_range(-130, 130), rng.randf_range(-190, 230)), rng.randf_range(170, 320), i * 0.09)
 	for i in 24:
 		items.drop("star", e.position + Vector2(rng.randf_range(-120, 120), rng.randf_range(-160, 160)), true)
-	if e is Airship:
-		items.drop("h", e.position + Vector2(-60, 60))
-		items.drop("p", e.position + Vector2(60, 60))
+	for i in e.gifts.size():
+		items.drop(e.gifts[i], e.position + Vector2(-60 + 120 * i, 60))
+
+
+## 적의 공격을 모두 거둔다.
+func _silence() -> void:
+	hazards.clear()
+	bullets_to_stars(bullets.take_all())
 
 
 func on_part_destroyed(at: Vector2, points: int) -> void:
@@ -303,20 +324,18 @@ func on_part_destroyed(at: Vector2, points: int) -> void:
 	shake(9.0)
 
 
-func on_boss_phase(e: SkyWhale) -> void:
-	bullets_to_stars(bullets.take_all())
+func on_boss_phase(e: Boss) -> void:
+	_silence()
 	Sfx.play("bigboom")
 	shake(16.0)
 	hud.flash(Color(1.0, 0.3, 0.9, 0.30))
-	hud.toast("크리스탈 노출!" if e.phase == 2 else "과열!", "약점을 노려라" if e.phase == 2 else "마지막 발악이다", true)
-	if e.phase == 2:
-		items.drop("p", Vector2(360, 420))
-	else:
-		items.drop("s", Vector2(360, 420))
+	var note := e.notes[e.phase - 2]
+	hud.toast(note[0], note[1], true)
+	items.drop("p" if e.phase == 2 else "s", Vector2(360, 420))
 
 
-func on_boss_dying(_e: SkyWhale) -> void:
-	bullets_to_stars(bullets.take_all())
+func on_boss_dying(_e: Boss) -> void:
+	_silence()
 	slow_motion(0.4, 0.7)
 
 
@@ -395,15 +414,15 @@ func _bomb() -> void:
 	Sfx.play("bigboom")
 	shake(16.0)
 	hud.flash(Color(1.0, 0.7, 0.3, 0.45))
-	bullets_to_stars(bullets.take_all())
 	var c := Vector2(360, bounds.size.y * 0.42)
 	fx.puff(Fx.CRYSTAL, c, 300.0, 760.0, 0.7)
 	fx.shock(c, 700.0, Color(1.0, 0.65, 0.25), 0.7)
 	for e: Enemy in foes.duplicate():
 		if not e.dead and e.vulnerable and not e.is_boss:
 			e.hurt(BOMB_DAMAGE)
-		elif e is Airship and not e.dead:
+		elif e is Boss and not e.dead and not (e as Boss).grand:
 			e.hurt(BOMB_DAMAGE * 2.0)
+	bullets_to_stars(bullets.take_all())      # 풍선이 터지며 뿌린 탄까지 지운다
 
 
 func nearest_aim_point(from: Vector2) -> Vector2:

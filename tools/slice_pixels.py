@@ -88,9 +88,9 @@ def save(path, o, up=1):
     im.save(f"{OUT}/{path}.png", optimize=True); print(f"{path:22s} {im.width}x{im.height}")
 
 
-def solid(sheet, box, width, path=None, keep=1, tol=24, wipe=(), pad=0, colors=30, join=1):
+def solid(sheet, box, width, path=None, keep=1, tol=24, wipe=(), pad=0, colors=30, join=1, hole=70):
     """단단한 물체: 배경을 빼고 가장 큰 덩어리만."""
-    a = crop(sheet, box); m = key(a, BG[sheet], tol)
+    a = crop(sheet, box); m = key(a, BG[sheet], tol, hole)
     for l, t, r, b in wipe:
         m[max(t - box[1], 0):max(b - box[1], 0), max(l - box[0], 0):max(r - box[0], 0)] = False
     if keep:
@@ -131,6 +131,16 @@ def outline(path, color=(8, 44, 56)):
     p[ndi.binary_dilation(on) & ~on] = (*color, 255); save(path, p)
 
 
+def despeck(path, dark=(16, 14, 30)):
+    """어두운 그림의 윤곽에 남은 밝은 회색 점을 외곽선 색으로 덮는다."""
+    p = np.asarray(Image.open(f"{OUT}/{path}.png")).copy()
+    for _ in range(2):
+        c = p[..., :3].astype(int); on = p[..., 3] > 0
+        rim = on & ndi.binary_dilation(~on, structure=np.ones((3, 3)))
+        p[rim & (c.min(2) > 96) & (c.max(2) - c.min(2) < 60)] = (*dark, 255)
+    save(path, p)
+
+
 def recolor(path, new, f):
     p = np.asarray(Image.open(f"{OUT}/{path}.png")).astype(float) / 255
     rgb = f(p[..., :3].max(2), p[..., 2], p[..., :3].mean(2))
@@ -139,6 +149,7 @@ def recolor(path, new, f):
 
 GRAY = lambda v, b, l: np.dstack([l * 0.75 + 0.02, l * 0.80 + 0.03, l * 0.95 + 0.05])
 VIOLET = lambda v, b, l: np.dstack([0.42 * v + 0.58 * b, 0.26 * v + 0.74 * b, 0.95 * v + 0.05 * b])
+CRIMSON = lambda v, b, l: np.dstack([1.18 * v + 0.02, 0.10 * v + 0.62 * l * l + 0.22 * b, 0.16 * v + 0.30 * b])
 CYAN = lambda v, b, l: np.dstack([0.10 + 0.90 * b, 0.70 * v + 0.30 * b, 0.90 * v + 0.10 * b])
 
 
@@ -186,6 +197,21 @@ def enemies():
     solid("enemy", (886, 70, 1042, 266), 104, "sprites/rune_orb")
     solid("enemy", (1098, 68, 1290, 280), 132, "sprites/beetle")
     solid("enemy", (34, 746, 320, 1100), 336, "sprites/airship", colors=40)
+    solid("enemy", (1312, 54, 1596, 300), 156, "sprites/goblin", pad=FLAP_PAD)
+    solid("enemy", (1612, 50, 1780, 274), 104, "sprites/ice_spirit")
+    solid("enemy", (1824, 76, 1998, 270), 108, "sprites/balloon")
+    solid("enemy", (44, 340, 504, 700), 336, "sprites/gargoyle_king", colors=36, pad=FLAP_PAD, hole=8)
+    solid("enemy", (514, 316, 1066, 698), 350, "sprites/storm_harpy", colors=40, pad=FLAP_PAD)
+    solid("enemy", (1100, 376, 1370, 694), 290, "sprites/lava_beetle", colors=40)
+    solid("enemy", (1430, 338, 1764, 698), 336, "sprites/rune_golem", colors=40, hole=8)
+    solid("enemy", (314, 734, 772, 1102), 500, "sprites/fire_dragon", colors=44, pad=FLAP_PAD, hole=8)
+    solid("enemy", (768, 728, 1054, 1102), 372, "sprites/clock_golem", colors=44, hole=8)
+    for n in ("rune_golem", "clock_golem", "lava_beetle", "fire_dragon"):
+        despeck("sprites/" + n)
+    outline("sprites/goblin", (34, 8, 10))      # 협곡 배경과 색이 비슷하다
+    # 화룡의 주황은 협곡 배경과 겹치므로 진홍으로 옮기고 테두리를 두른다
+    recolor("sprites/fire_dragon", "sprites/fire_dragon", CRIMSON)
+    outline("sprites/fire_dragon", (30, 4, 14))
     # 하늘고래 3페이즈: 껍질 중심축과 꼬리 끝이 겹치도록 같은 기준점으로 자른다
     s, hw, hh, cy = 1.75, 164, 222, 946
     for i, (cx, x0, x1) in enumerate([(1225, 1064, 1380), (1535, 1381, 1690), (1849, 1690, 2016)], 1):

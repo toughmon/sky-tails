@@ -3,9 +3,10 @@ extends Node
 
 const NAMES := ["shot", "hit", "boom", "bigboom", "graze", "switch", "item", "power", "star", "hurt",
 	"shield", "ready", "warn", "breath", "clear", "fail", "ui",
-	"shot_wind", "shot_magic", "shot_leaf", "rain", "meteor", "spirit"]
+	"shot_wind", "shot_magic", "shot_leaf", "rain", "meteor", "spirit",
+	"zap", "tick", "freeze", "roar", "slam"]
 ## 같은 소리가 한꺼번에 겹쳐 시끄러워지지 않도록 하는 최소 간격(초).
-const MIN_GAP := {"shot": 0.11, "hit": 0.06, "star": 0.045, "graze": 0.05, "boom": 0.05}
+const MIN_GAP := {"shot": 0.11, "hit": 0.06, "star": 0.045, "graze": 0.05, "boom": 0.05, "zap": 0.10}
 const VOICES := 14
 
 var _streams := {}

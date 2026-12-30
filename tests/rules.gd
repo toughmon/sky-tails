@@ -13,7 +13,9 @@ func _ready() -> void:
 	GameState.current_stage = 1
 	for t in ["combo", "graze_charges_once", "breath_auto", "breath_manual", "hit_lowers_power", "shield", "switch_guard", "double_tap",
 			"tap_does_not_move", "drag_floats_above_finger", "revive_once", "items", "bomb", "whale_phases", "phoenix_warns", "resize", "unlock",
-			"hero_attacks", "hero_ults", "hero_vs_whale", "archer_homes", "druid_pierces", "spirits_outlast_guard", "hero_unlock", "hero_saved"]:
+			"hero_attacks", "hero_ults", "hero_vs_whale", "archer_homes", "druid_pierces", "spirits_outlast_guard", "hero_unlock", "hero_saved",
+			"stage_tables", "small_foes", "balloon_pops", "ice_bullets", "time_stop", "magma_bomb", "hazard_warns", "hazard_gaps", "bosses_fall", "boss_phases",
+			"elite_waits", "bomb_vs_boss"]:
 		GameState.auto_breath = true
 		GameState.hero = "knight"
 		b = (load("res://scenes/battle.tscn") as PackedScene).instantiate()
@@ -437,3 +439,214 @@ func _t_hero_saved() -> void:
 	GameState.current_stage = keep[3]
 	GameState.sfx_volume = keep[4]
 	GameState.shake = keep[5]
+
+
+# --- 새 적과 보스 -------------------------------------------------------------
+const NEW_BOSSES := ["gargoyle_king", "storm_harpy", "lava_beetle", "rune_golem", "fire_dragon", "clock_golem"]
+
+
+## 전투를 원하는 스테이지로 새로 연다.
+func open_stage(stage: int) -> void:
+	GameState.current_stage = stage
+	swap("knight")
+	GameState.current_stage = 1
+
+
+func _t_stage_tables() -> void:
+	var seen := {}
+	for stage in [1, 2, 3]:
+		open_stage(stage)
+		var steps := StageData.build(stage)
+		var kinds := steps.map(func(s: Dictionary) -> String: return s.type)
+		check(kinds.size() == 10 and kinds[5] == "midboss" and kinds[9] == "boss", "%d스테이지: 웨이브 5 → 중간보스 → 웨이브 3 → 보스" % stage)
+		check(Director.new(b, stage).wave_total == 8, "정예도 웨이브로 센다")
+		for s in steps:
+			for e: Dictionary in s.get("spawns", [s]):
+				if not seen.has(e.kind):
+					var foe := b.spawn({"kind": e.kind})
+					check(foe != null and foe is Boss == (s.type != "wave"), "출현표의 적이 실제로 있음: %s" % e.kind)
+				seen[e.kind] = true
+	for kind: String in NEW_BOSSES + ["goblin", "ice_spirit", "balloon"]:
+		check(seen.has(kind), "스테이지에 배치됨: " + kind)
+
+
+func _t_small_foes() -> void:
+	b.player.position = Vector2(60, 1050)
+	b.player.target = b.player.position
+	b.player.invuln = 999.0
+	var g := b.spawn({"kind": "goblin", "x": 0.0})
+	g.hp = 1e9
+	var peak := 0
+	for i in 60 * 6:
+		b.step(DT)
+		peak = maxi(peak, b.bullets.live.size())
+	check(peak >= 3, "고블린이 지나가며 돌을 떨어뜨림: %d" % peak)
+	check(b.foes.is_empty(), "반대편으로 빠져나가면 정리됨")
+	var ice := b.spawn({"kind": "ice_spirit", "x": 400.0})
+	ice.hp = 1e9
+	run(24.0)
+	check(b.foes.is_empty(), "얼음 정령은 오래 버티면 물러남 (웨이브가 막히지 않음)")
+	b.spawn({"kind": "balloon", "x": 600.0}).hp = 1e9
+	run(20.0)
+	check(b.foes.is_empty() and b.bullets.live.is_empty(), "풍선은 놓치면 터지지 않고 지나감")
+
+
+func _t_balloon_pops() -> void:
+	b.player.power = 1
+	var e := b.spawn({"kind": "balloon", "x": 360.0, "y": 300.0})
+	e.hurt(9999.0)
+	check(b.bullets.live.size() == 10, "처치하면 탄을 뿌림: %d" % b.bullets.live.size())
+	b.bullets.live.clear()
+	b.player.breath_left = 1.0
+	b.spawn({"kind": "balloon", "x": 360.0, "y": 300.0}).hurt(9999.0)
+	check(b.bullets.live.is_empty(), "궁극기 중에는 뿌리지 않음")
+
+
+func _t_ice_bullets() -> void:
+	b.player.invuln = 999.0
+	b.bullets.ice_ring(Vector2(360, 300), 8, 250.0, 0.5, 0.5, 300.0)
+	run(0.7)
+	var held := b.bullets.live.map(func(x: EnemyBullets.Bullet) -> Vector2: return x.pos)
+	run(0.2)
+	check(held == b.bullets.live.map(func(x: EnemyBullets.Bullet) -> Vector2: return x.pos), "퍼지다가 얼어붙음")
+	run(1.0)
+	check(b.bullets.live.all(func(x: EnemyBullets.Bullet) -> bool: return x.vel.angle_to(x.pos.direction_to(b.player.position)) < 0.05), "녹으면 플레이어를 향함")
+
+
+func _t_time_stop() -> void:
+	b.bullets.fire(Vector2(100, 300), Vector2(0, 100))
+	b.bullets.time_stop = 1.0
+	run(0.9)
+	check(b.bullets.live[0].pos == Vector2(100, 300), "시간 정지 중에는 탄이 멈춤")
+	still_bullet(Vector2.ZERO)
+	run(DT)
+	check(b.player.hp == 2, "멈춘 탄도 닿으면 다침")
+	run(0.5)
+	check(b.bullets.live[0].pos.y > 330.0, "시간이 다시 흐름")
+	b.bullets.time_stop = 5.0
+	b.bullets.take_all()
+	check(b.bullets.time_stop == 0.0, "탄을 지우면 시간 정지도 풀림")
+
+
+func _t_magma_bomb() -> void:
+	b.bullets.bomb(Vector2(360, 300), Vector2(0, 100), 0.5, 8)
+	run(0.4)
+	check(b.bullets.live.size() == 1, "터지기 전에는 한 발")
+	run(0.2)
+	check(b.bullets.live.size() == 8, "시간이 지나면 여덟 갈래로 터짐: %d" % b.bullets.live.size())
+
+
+func _t_hazard_warns() -> void:
+	var x := b.player.position.x
+	b.hazards.strike(Vector2(x, 0), Vector2(x, 1280), 50.0, 0.1, 0.4)
+	run(0.65)
+	check(b.player.hp == 3, "예고는 아무리 짧게 줘도 0.7초 이상")
+	run(0.2)
+	check(b.player.hp == 2, "예고가 끝나면 맞음")
+	run(1.0)
+	check(b.hazards.strikes.is_empty(), "끝난 공격은 사라짐")
+	b.player.invuln = 0.0
+	b.hazards.strike(Vector2(x, 0), Vector2(x, 1280), 50.0, 0.9, 0.4)
+	b.player.target = b.player.position + Vector2(60, 0)
+	run(1.6)
+	check(b.player.hp == 2, "옆으로 비키면 피함")
+
+
+## 가장 어려운 스테이지에서도 줄지은 공격 사이에 피할 자리가 있는지 본다.
+func _t_hazard_gaps() -> void:
+	for kind: String in ["storm_harpy", "clock_golem", "fire_dragon", "rune_golem"]:
+		open_stage(3)
+		b.player.invuln = 999.0
+		var e: Boss = b.spawn({"kind": kind})
+		if e.grand:
+			e.phase = 3
+		e.max_hp *= 1000.0      # 분노 상태의 공격까지 나오게 한다
+		e.hp = e.max_hp * 0.4
+		var worst := INF
+		var struck := false
+		for i in 60 * 30:
+			b.step(DT)
+			if not b.hazards.strikes.any(func(s: Hazards.Strike) -> bool: return s.striking()):
+				continue
+			struck = true
+			var widest := 0.0
+			var free := 0.0
+			for x in range(46, 675, 4):
+				free = 0.0 if b.hazards.hits(Vector2(x, 950), Player.CORE_RADIUS) else free + 4.0
+				widest = maxf(widest, free)
+			worst = minf(worst, widest)
+		check(struck and worst > 90.0, "%s 의 공격 사이에 피할 폭이 남음: %.0fpx" % [kind, worst])
+
+
+func _t_bosses_fall() -> void:
+	for id in Hero.IDS:
+		for kind: String in NEW_BOSSES:
+			swap(id)
+			var e: Boss = b.spawn({"kind": kind})
+			b.player.power = 2
+			var t := 0.0
+			while b.boss == e and t < 150.0:
+				b.player.invuln = 999.0
+				b.player.target = Vector2(e.aim_point().x, 980)
+				b.bullets.live.clear()
+				b.step(DT)
+				t += DT
+			check(b.boss == null, "%s 기본 공격으로 %s 격파 (%.0f초)" % [id, kind, t])
+			if b.boss == null and not e == null and kind == "lava_beetle":
+				check(b.items.live.any(func(x: Items.Item) -> bool: return x.kind == "h"), "중간보스는 회복 아이템을 떨어뜨림")
+
+
+func _t_boss_phases() -> void:
+	for kind: String in ["fire_dragon", "clock_golem"]:
+		swap("knight")
+		var e: Boss = b.spawn({"kind": kind})
+		b.player.invuln = 999.0
+		run(4.0)
+		b.hazards.strike(Vector2.ZERO, Vector2(0, 100), 10.0, 5.0, 5.0)
+		b.bullets.ring(Vector2(360, 600), 12, 1.0)
+		e.hurt(1e9)
+		check(e.phase == 2 and e.is_invincible() and e.hp == e.max_hp, kind + " 2페이즈로 넘어가며 체력이 차고 무적")
+		check(b.bullets.live.is_empty() and b.hazards.strikes.is_empty(), kind + " 페이즈가 바뀌면 공격을 거둠")
+		e.hurt(1e9)
+		check(e.phase == 2, kind + " 변신 중에는 다치지 않음")
+		run(2.0)
+		e.hurt(1e9)
+		run(2.0)
+		check(e.phase == 3 and not e.is_invincible(), kind + " 3페이즈")
+		run(8.0)
+		e.hurt(1e9)
+		check(not e.dead and b.boss == e, kind + " 천천히 무너짐")
+		run(4.5)
+		check(b.boss == null and b.foes.is_empty(), kind + " 격파")
+
+
+func _t_elite_waits() -> void:
+	b.player.invuln = 999.0
+	var d := Director.new(b, 1)
+	b.director = d
+	d.index = 6      # 다음이 정예
+	run(3.0)
+	check(b.boss is GargoyleKing and d.wave_no == 1, "정예 등장")
+	var elite := b.boss
+	elite.hp = 1e9
+	run(30.0)
+	check(d.index == 7 and b.boss == elite, "정예를 잡기 전에는 넘어가지 않음")
+	elite.hurt(1e12)
+	run(4.5)
+	check(d.index == 8, "잡으면 다음 웨이브")
+
+
+func _t_bomb_vs_boss() -> void:
+	b.player.invuln = 999.0
+	b.player.position.x = 60.0
+	var mid := b.spawn({"kind": "lava_beetle"})
+	var end := b.spawn({"kind": "fire_dragon"})
+	mid.position = Vector2(500, 300)
+	end.position = Vector2(400, 300)
+	mid.vulnerable = true
+	end.vulnerable = true
+	var hp := [mid.hp, end.hp]
+	b._on_item("b", Vector2.ZERO)
+	check(mid.hp < hp[0] and end.hp == hp[1], "폭탄은 중간보스까지만 피해")
+	mid.hurt(1e9)
+	check(b.boss == end, "다른 보스가 쓰러져도 체력 막대는 그대로")

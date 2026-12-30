@@ -15,14 +15,14 @@ var finished := false
 var _t := 0.0
 var _cursor := 0
 var _rest := 1.6
-var _boss: Enemy
+var _boss: Boss
 
 
 func _init(b: Battle, stage: int) -> void:
 	battle = b
 	steps = StageData.build(stage)
 	for s in steps:
-		if s.type == "wave":
+		if s.type == "wave" or s.type == "elite":      # 정예도 웨이브 하나로 센다
 			wave_total += 1
 
 
@@ -56,13 +56,11 @@ func _begin_next() -> void:
 		finished = true
 		battle.on_stage_clear()
 		return
-	match steps[index].type:
-		"wave":
-			wave_no += 1
-			battle.announce_wave(wave_no, wave_total)
-		"midboss":
-			battle.announce_boss(Airship.NAME)
-			_boss = battle.spawn({"kind": "airship"})
-		"boss":
-			battle.announce_boss(SkyWhale.NAME)
-			_boss = battle.spawn({"kind": "sky_whale"})
+	var step := steps[index]
+	if step.type == "wave" or step.type == "elite":
+		wave_no += 1
+	if step.type == "wave":
+		battle.announce_wave(wave_no, wave_total)
+	else:
+		_boss = battle.spawn({"kind": step.kind})
+		battle.announce_boss(_boss.title)

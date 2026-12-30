@@ -21,7 +21,8 @@ Godot 4.7 세로 비행 슈팅. 기획은 [docs/GAME_DESIGN.md](docs/GAME_DESIGN
 - `scripts/battle/player.gd` 이동·체력·대형 등 모든 캐릭터 공통 규칙
 - `scripts/heroes/` 캐릭터 한 명당 파일 하나(기본 공격)와 궁극기 하나. 이름·설명·합류 스테이지는 `hero.gd` 의 `INFO`
 - `scripts/battle/player_shots.gd` 아군 탄 종류표 `SPEC`(그림·크기·유도·관통)
-- `scripts/enemies/` 적 한 종류당 파일 하나
+- `scripts/enemies/` 적 한 종류당 파일 하나. 중간보스·정예·보스는 `boss.gd`(페이즈, 등장, 최후)를 물려받아 공격만 적는다
+- `scripts/battle/enemy_bullets.gd` 적 탄(얼음탄·폭발탄·시간 정지 포함), `scripts/battle/hazards.gd` 예고 후 내리치는 직선 공격
 - `scripts/ui/ui_kit.gd` 픽셀 버튼·액자·글꼴
 
 ## 캐릭터

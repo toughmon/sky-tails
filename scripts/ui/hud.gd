@@ -108,7 +108,7 @@ func tick(delta: float) -> void:
 	_shown_gauge = lerpf(_shown_gauge, want, 1.0 - exp(-12.0 * delta))
 	_warn_left = maxf(0.0, _warn_left - delta)
 	if battle.boss and is_instance_valid(battle.boss):
-		_boss_ratio = lerpf(_boss_ratio, battle.boss.call("bar_ratio"), 1.0 - exp(-8.0 * delta))
+		_boss_ratio = lerpf(_boss_ratio, battle.boss.bar_ratio(), 1.0 - exp(-8.0 * delta))
 	_toast_left = maxf(0.0, _toast_left - delta)
 	var k := _toast_total - _toast_left
 	var a := clampf(k / 0.18, 0.0, 1.0) * clampf(_toast_left / 0.4, 0.0, 1.0)
@@ -158,14 +158,14 @@ func _draw_boss(top: float) -> void:
 	if b == null or not is_instance_valid(b):
 		return
 	var y := top + 114.0
-	_text(Vector2(60, y - 8), b.get("NAME") if b.get("NAME") else "", 23, Color(1.0, 0.82, 0.92), HORIZONTAL_ALIGNMENT_CENTER, 600)
+	_text(Vector2(60, y - 8), b.title, 23, Color(1.0, 0.82, 0.92), HORIZONTAL_ALIGNMENT_CENTER, 600)
 	_canvas.draw_style_box(_bar, Rect2(54, y, 612, 28))
 	var w := snappedf(596 * _boss_ratio, 2.0)
 	_canvas.draw_rect(Rect2(62, y + 8, w, 12), Color(0.86, 0.10, 0.50))
 	_canvas.draw_rect(Rect2(62, y + 8, w, 4), Color(1.0, 0.45, 0.75))
-	if b is SkyWhale:
-		for i in 3:
-			var on := i >= (b as SkyWhale).phase - 1
+	if b.phases() > 1:
+		for i in b.phases():
+			var on := i >= b.phase - 1
 			_canvas.draw_rect(Rect2(326 + i * 26, y + 34, 16, 16), Color(0.04, 0.05, 0.10))
 			_canvas.draw_rect(Rect2(328 + i * 26, y + 36, 12, 12), Color(0.95, 0.25, 0.7) if on else Color(0.22, 0.23, 0.32))
 

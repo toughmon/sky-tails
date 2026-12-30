@@ -148,6 +148,9 @@ func _danger(at: Vector2) -> float:
 			bad += 260.0
 		if e is Phoenix and at.distance_to((e as Phoenix)._mark) < 105.0 and (e as Phoenix)._step != Phoenix.Step.ENTER:
 			bad += 300.0
+	for s in battle.hazards.strikes:
+		if s.gap(at) < 24.0:
+			bad += 320.0 if s.warn - s.age < 0.55 else 90.0
 	return bad
 
 

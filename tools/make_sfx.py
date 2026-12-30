@@ -55,3 +55,9 @@ gust = lp(noise(d), 1500 + 900 * np.sin(2 * np.pi * 1.7 * t(d))) * 1.1 * r
 save("rain", mix(gust, *[later(env(sweep(0.16, 2600, 900) * 0.30, k=6), x) for x in np.arange(0.05, 2.7, 0.11)]), 0.60)
 save("meteor", mix(env(mix(sweep(0.5, 1300, 180) * 0.3, lp(noise(0.5), np.geomspace(3800, 500, int(SR * .5)))), 0.05, 2), later(boom(0.7, 90), 0.42)), 0.72)
 save("spirit", mix(chord([392, 587, 784, 1175], 1.2, 0.10, 3), env(lp(noise(1.2), 1800) * 0.35, 0.25, 3)), 0.52)
+# 새 적과 보스
+save("zap", mix(env(mix(lp(noise(0.42), np.geomspace(9000, 700, int(SR * .42))), sweep(0.42, 1900, 90, "sq") * 0.4), 0.002, 7), later(boom(0.4, 95), 0.03) * 0.6), 0.62)
+save("tick", mix(env(sweep(0.05, 2300, 1500, "tri"), k=9), later(env(sweep(0.06, 980, 640, "tri"), k=8), 0.03)), 0.42)
+save("freeze", env(mix(sweep(0.7, 1500, 210), sweep(0.7, 2240, 330) * 0.5, lp(noise(0.7), 3200) * 0.2), 0.01, 3), 0.48)
+save("roar", env(mix(sweep(1.1, 150, 62, "sq") * 0.7, lp(noise(1.1), np.geomspace(1500, 260, int(SR * 1.1))) * 1.3, np.sin(2 * np.pi * 47 * t(1.1)) * 0.5), 0.07, 3), 0.78)
+save("slam", mix(boom(0.6, 120), env(lp(noise(0.25), 900), k=8) * 0.7), 0.70)

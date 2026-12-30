@@ -1,9 +1,8 @@
 class_name SkyWhale
-extends Enemy
+extends Boss
 ## 스테이지 보스 고대 하늘고래. 실루엣이 바뀌는 3페이즈.
 ## 1: 껍질 포탑 3기 파괴 → 2: 드러난 크리스탈 공격 → 3: 파손·과열
 
-const NAME := "고대 하늘고래"
 const TEX: Array[Texture2D] = [
 	preload("res://assets/sprites/whale1.png"), preload("res://assets/sprites/whale2.png"), preload("res://assets/sprites/whale3.png"),
 ]
@@ -13,49 +12,40 @@ const ART := Vector2(0, 157)
 const TURRETS: Array[Vector2] = [Vector2(-84, 66), Vector2(84, 66), Vector2(0, 150)]
 const CRYSTAL := Vector2(0, 35)
 const TAIL := Vector2(96, 352)
-const PHASE_HP := [2100.0, 7600.0, 9000.0]   # 1페이즈 값은 포탑 하나의 체력
-const CHANGE_TIME := 1.7
+const TURRET_HP := 2100.0
 
-var phase := 1
 var turret_hp: Array[float] = [0.0, 0.0, 0.0]
 var _turret_max := 1.0
-var _phase_max := 1.0
-var _changing := 0.0
 var _next: Sprite2D
 var _marks: Node2D
-var _aura: Sprite2D
 var _t := 0.0               # 현재 페이즈가 시작된 뒤 흐른 시간
 var _cd := [1.0, 1.6, 2.2]
 var _spiral := 0.0
 var _spiral_cd := 0.0
 var _ring_cd := 4.0
 var _fan_cd := 2.0
-var _dying := 0.0
-var _scale_hp := 1.0
 
 
 func setup(b: Battle, cfg: Dictionary, hp_scale: float, hard_scale: float) -> void:
-	_scale_hp = hp_scale
-	super.setup(b, cfg, 1.0, hard_scale)
-	_turret_max = float(PHASE_HP[0]) * hp_scale
-	for i in 3:
-		turret_hp[i] = _turret_max
-	hp = _turret_max * 3.0
-	max_hp = hp
+	super.setup(b, cfg, hp_scale, hard_scale)
+	_turret_max = TURRET_HP * hp_scale
+	turret_hp.fill(_turret_max)
 
 
 func _spawn(_cfg: Dictionary) -> void:
-	is_boss = true
+	title = "고대 하늘고래"
+	grand = true
+	phase_hp = [TURRET_HP * 3.0, 7600.0, 9000.0]
+	hp = phase_hp[0]
+	notes = [["크리스탈 노출!", "약점을 노려라"], ["과열!", "마지막 발악이다"]]
 	points = 20000
 	boom_size = 520.0
+	entry = 3.4
+	change_time = 1.7
 	position = Vector2(360, -480)
-	_aura = Pixel.sprite(TEX[2])
-	_aura.modulate = Color(1.0, 0.1, 0.75, 0.0)
-	_aura.position = ART
 	make_body(TEX[0], ART + Vector2(44, 84))
 	body.position = ART
-	add_child(_aura)
-	move_child(_aura, 1)
+	make_aura(TEX[2], ART)
 	_next = Pixel.sprite(TEX[1])
 	_next.position = ART
 	_next.modulate.a = 0.0
@@ -65,28 +55,23 @@ func _spawn(_cfg: Dictionary) -> void:
 	add_child(_marks)
 
 
-func _behave(dt: float) -> void:
+func _drift(dt: float) -> void:
 	_t += dt
-	if _dying > 0.0:
-		_die_slowly(dt)
-		return
-	var home := Vector2(360 + sin(age * 0.42) * 92.0, 250 + sin(age * 0.7) * 16.0)
-	position = position.lerp(home, 1.0 - exp(-(0.9 if age < 4.0 else 1.5) * dt))
+	var to := Vector2(360 + sin(age * 0.42) * 92.0, 250 + sin(age * 0.7) * 16.0)
+	position = position.lerp(to, 1.0 - exp(-(0.9 if age < 4.0 else 1.5) * dt))
 	flap(2.2, 5.0)      # 지느러미가 천천히 젓는다
-	if phase == 3:
-		_aura.modulate.a = 0.30 + 0.16 * sin(age * 6.0)
-		_aura.scale = Vector2.ONE * Pixel.SIZE * (1.05 + 0.02 * sin(age * 6.0))
-	if _changing > 0.0:
-		_changing -= dt
-		_next.modulate.a = clampf(1.0 - _changing / (CHANGE_TIME * 0.6), 0.0, 1.0)
-		if _changing <= 0.0:
-			body.texture = TEX[phase - 1]
-			shadow.texture = body.texture
-			_next.modulate.a = 0.0
-			_t = 0.0
-		return
-	if age < 3.4:
-		return
+
+
+func _morph(k: float) -> void:
+	_next.modulate.a = clampf((k - 0.4) / 0.6, 0.0, 1.0)
+	if k >= 1.0:
+		body.texture = TEX[phase - 1]
+		shadow.texture = body.texture
+		_next.modulate.a = 0.0
+		_t = 0.0
+
+
+func _attack(dt: float) -> void:
 	match phase:
 		1: _phase_shell(dt)
 		2: _phase_crystal(dt)
@@ -153,26 +138,17 @@ func _phase_overheat(dt: float) -> void:
 
 
 func _advance() -> void:
-	phase += 1
-	_changing = CHANGE_TIME
+	super._advance()
 	_next.texture = TEX[phase - 1]
-	hp = float(PHASE_HP[phase - 1]) * _scale_hp
-	max_hp = hp
-	battle.on_boss_phase(self)
-	for i in 6:
-		battle.fx.explode(_at(Vector2(battle.rng.randf_range(-90, 90), battle.rng.randf_range(-60, 300))), 170.0, i * 0.16)
 	_marks.queue_redraw()
 
 
+func _wreck_point() -> Vector2:
+	return Vector2(battle.rng.randf_range(-120, 110), battle.rng.randf_range(-90, 390))
+
+
 func _damage_crystal(damage: float) -> void:
-	hp -= damage
-	_flash = 0.7
-	if hp <= 0.0:
-		if phase == 2:
-			_advance()
-		else:
-			_dying = 2.4
-			battle.on_boss_dying(self)
+	hurt(damage)
 
 
 func _damage_turret(i: int, damage: float) -> void:
@@ -186,7 +162,7 @@ func _damage_turret(i: int, damage: float) -> void:
 
 
 func is_invincible() -> bool:
-	return _changing > 0.0 or _dying > 0.0 or age < 2.6
+	return super.is_invincible() or age < 2.6
 
 
 func receive(at: Vector2, r: float, damage: float) -> bool:
@@ -247,26 +223,6 @@ func aim_point() -> Vector2:
 			if turret_hp[i] > 0.0:
 				return _at(TURRETS[i])
 	return _at(CRYSTAL)
-
-
-func bar_ratio() -> float:
-	return clampf(hp / max_hp, 0.0, 1.0)
-
-
-func _die_slowly(dt: float) -> void:
-	var before := _dying
-	_dying -= dt
-	position += Vector2(sin(age * 40.0) * 2.0, 26.0 * dt)
-	body.modulate = Color.WHITE.lerp(Color(0.25, 0.2, 0.25, 0.0), clampf(1.0 - _dying / 1.2, 0.0, 1.0))
-	_aura.modulate.a = body.modulate.a * 0.3
-	shadow.modulate.a = body.modulate.a * 0.26
-	if int(before * 9.0) != int(_dying * 9.0):
-		battle.fx.explode(_at(Vector2(battle.rng.randf_range(-120, 110), battle.rng.randf_range(-90, 390))), battle.rng.randf_range(130, 260))
-		Sfx.play("boom", 0.2)
-		battle.shake(7.0)
-	if _dying <= 0.0:
-		dead = true
-		battle.on_enemy_killed(self)
 
 
 func _draw_marks() -> void:
